@@ -1,0 +1,207 @@
+# Jean-Marc
+
+**Jean-Marc is a field process intelligence platform.**
+
+It starts from the same observation DNA as Jean, but goes further: it compares
+declared procedures with real traces, reconstructs micro-steps, extracts hidden
+decisions, identifies irritants, inventories inputs and outputs, and sends a
+machine-readable process snapshot into the validation and corpus pipeline.
+
+Jean-Marc is designed for process discovery, operational continuous improvement
+and AI-readiness. It is not a surveillance tool.
+
+## What Jean-Marc adds on top of Jean
+
+- Declared procedure registration via API
+- Reconstructed process analysis per `process_context`
+- Aggregated observed steps with frequency and average duration
+- Inferred decision points and business rules
+- Irritant detection for context switching, rework, waiting and manual transcription
+- Input/output artifact extraction
+- Validator enrichment workflow before approval
+- Machine-readable corpus bundle on approval
+- Operator annotation connector
+
+## Architecture
+
+| Component | Role |
+|-----------|------|
+| `jean-marc-agent` | Local capture, offline-first buffering, event emission |
+| `jean-marc-aggregator` | Ingests events, stores traces, detects patterns, reconstructs the real process |
+| `jean-marc-validator` | Human review, enrichment, approval and rejection |
+| `jean-marc-corpus-feeder` | Submits validated observations to KFabric |
+| `jean-marc-bridges/flowfabric` | Optional bridge for FlowFabric human-gate integration |
+
+## Core flow
+
+```text
+Workstation / source systems
+  -> jean-marc-agent or connector
+  -> jean-marc-aggregator /ingest
+     -> anonymization
+     -> trace persistence
+     -> pattern detection
+     -> process reconstruction
+     -> rich observation generation
+  -> jean-marc-validator
+     -> enrich / approve / reject
+  -> KFabric
+```
+
+## Machine-readable process model
+
+Jean-Marc stores and exchanges the following structured objects:
+
+- `BusinessEvent`
+- `SessionTrace`
+- `PatternHypothesis`
+- `ProcedureDefinition`
+- `ObservedStep`
+- `DecisionPoint`
+- `Irritant`
+- `ArtifactIO`
+- `ProcessAnalysis`
+- `FieldObservation`
+
+## Quick start
+
+```bash
+git clone https://github.com/fbailleux2/jean-marc.git
+cd jean-marc
+pip install uv
+uv sync --extra dev
+uv run python -m pytest tests -q
+```
+
+To run locally:
+
+```bash
+uv run jean-marc-aggregator
+uv run jean-marc-validator
+uv run jean-marc-agent
+```
+
+To run the agent smoke test:
+
+```bash
+uv run python scripts/smoke_test_agent.py --dry-run
+```
+
+## Key API endpoints
+
+### Aggregator
+
+- `POST /ingest`
+- `GET /patterns`
+- `POST /procedures/register`
+- `GET /procedures`
+- `GET /procedures/{process_context}`
+- `GET /analysis/{process_context}`
+- `POST /connectors/erp/events`
+- `POST /connectors/annotations`
+
+### Validator
+
+- `GET /observations`
+- `POST /observations/register`
+- `POST /observations/{id}/enrich`
+- `POST /observations/{id}/approve`
+- `POST /observations/{id}/reject`
+- `POST /webhook/flowfabric`
+- `GET /ui/`
+
+## Example: register a declared procedure
+
+```bash
+curl -X POST http://localhost:8100/procedures/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "process_context": "invoice-exception",
+    "name": "Invoice exception handling",
+    "declared_procedure": "Open the email, qualify the exception, submit the ERP correction.",
+    "steps": [
+      {"position": 1, "label": "Open Outlook"},
+      {"position": 2, "label": "Save data in Excel"},
+      {"position": 3, "label": "Submit in SAP"}
+    ]
+  }'
+```
+
+## Example: ingest an operator annotation
+
+```bash
+curl -X POST http://localhost:8100/connectors/annotations \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "sess-42",
+    "process_context": "invoice-exception",
+    "app": "FlowFabric-Inbox",
+    "text": "Si le client est VIP, je passe devant.",
+    "tags": ["priority", "field-rule"]
+  }'
+```
+
+## Example: inspect the reconstructed process
+
+```bash
+curl http://localhost:8100/analysis/invoice-exception | python -m json.tool
+```
+
+The analysis contains:
+
+- observed steps
+- decisions
+- irritants
+- input artifacts
+- output artifacts
+- business rules
+- coverage and divergence scores
+
+## Example: enrich an observation before approval
+
+```bash
+curl -X POST http://localhost:8200/observations/<id>/enrich \
+  -H "Content-Type: application/json" \
+  -d '{
+    "examples": ["Client email -> Excel -> SAP"],
+    "business_rules": [
+      {"condition": "VIP customer", "outcome": "Prioritize the case", "source": "analyst"}
+    ],
+    "metadata": {"analyst_note": "Validated with operations lead"}
+  }'
+```
+
+## Environment
+
+See [.env.example](./.env.example). The main variables are:
+
+- `JEAN_AGGREGATOR_URL`
+- `JEAN_STORE`
+- `JEAN_PG_DSN`
+- `JEAN_PROCESS_CONTEXT`
+- `JEAN_WORKSTATION_ID`
+- `JEAN_BUFFER_PATH`
+- `JEAN_API_KEY`
+- `JEAN_VALIDATOR_URL`
+- `JEAN_OBS_THRESHOLD`
+- `JEAN_OBS_STORE_PATH`
+- `JEAN_FLOWFABRIC_WEBHOOK`
+- `JEAN_KFABRIC_URL`
+- `JEAN_KFABRIC_API_KEY`
+
+## Tests
+
+Current validation baseline:
+
+```bash
+uv run python -m pytest tests -q
+```
+
+At the time this project was generated, the suite was green with:
+
+- `173 passed`
+- `1 skipped`
+
+## Repository
+
+- GitHub: [fbailleux2/jean-marc](https://github.com/fbailleux2/jean-marc)

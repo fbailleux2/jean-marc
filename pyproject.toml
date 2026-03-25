@@ -1,0 +1,54 @@
+[project]
+name = "jean-marc"
+version = "0.1.0"
+description = "Jean-Marc — field process intelligence platform for declared-vs-real workflow analysis"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.0",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.29",
+    "httpx>=0.27",
+    "aiosqlite>=0.20",
+    "asyncpg>=0.29",
+    "structlog>=24.0",
+    "python-ulid>=2.0",
+    "prometheus-fastapi-instrumentator>=7.0",
+]
+
+[project.optional-dependencies]
+macos = [
+    "pyobjc-framework-Cocoa>=10.0",
+    "pyobjc-framework-ApplicationServices>=10.0",
+]
+capture = [
+    "pynput>=1.7",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "anyio>=4.0",
+    "respx>=0.21",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+jean-marc-agent = "jean_marc.agent.main:main"
+jean-marc-aggregator = "jean_marc.aggregator.main:main"
+jean-marc-validator = "jean_marc.validator.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jean_marc"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100

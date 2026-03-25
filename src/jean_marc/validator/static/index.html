@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jean-Marc Validator</title>
+  <style>
+    :root {
+      --bg: #f3f0e9;
+      --panel: #fffdf7;
+      --ink: #192126;
+      --muted: #68727a;
+      --accent: #0d6c63;
+      --accent-soft: #d6ece8;
+      --danger: #b33b2e;
+      --danger-soft: #f9dfda;
+      --border: #d8d1c4;
+      --shadow: 0 10px 24px rgba(31, 38, 40, 0.08);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Iowan Old Style", "Palatino Linotype", serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(13,108,99,0.10), transparent 34%),
+        linear-gradient(180deg, #f7f5ef 0%, var(--bg) 100%);
+    }
+
+    header {
+      padding: 2rem 1.25rem 1rem;
+    }
+
+    .shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 0 1.25rem 2rem;
+    }
+
+    .masthead {
+      background: rgba(255, 253, 247, 0.84);
+      border: 1px solid rgba(216, 209, 196, 0.85);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      padding: 1.4rem 1.5rem;
+      backdrop-filter: blur(12px);
+      display: grid;
+      gap: 1rem;
+    }
+
+    .title {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.8rem, 2vw, 2.7rem);
+      letter-spacing: -0.03em;
+    }
+
+    .sub {
+      color: var(--muted);
+      max-width: 70ch;
+      font-size: 0.98rem;
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.75rem;
+      align-items: end;
+    }
+
+    label {
+      display: grid;
+      gap: 0.35rem;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    input, select, textarea, button {
+      font: inherit;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      padding: 0.8rem 0.9rem;
+      background: var(--panel);
+      color: var(--ink);
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+
+    .filters {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .filters button,
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 0.8rem 1rem;
+      cursor: pointer;
+      transition: transform 140ms ease, opacity 140ms ease;
+    }
+
+    .filters button {
+      background: #ece5d8;
+      color: var(--ink);
+    }
+
+    .filters button.active {
+      background: var(--accent);
+      color: white;
+    }
+
+    .btn:hover,
+    .filters button:hover {
+      transform: translateY(-1px);
+    }
+
+    .grid {
+      margin-top: 1.2rem;
+      display: grid;
+      gap: 1rem;
+    }
+
+    .card {
+      background: rgba(255, 253, 247, 0.92);
+      border: 1px solid rgba(216, 209, 196, 0.95);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-head {
+      padding: 1.15rem 1.2rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: start;
+      flex-wrap: wrap;
+      border-bottom: 1px solid rgba(216, 209, 196, 0.85);
+      background: linear-gradient(180deg, rgba(255,255,255,0.68), rgba(255,255,255,0.2));
+    }
+
+    .card-head h2 {
+      margin: 0 0 0.35rem;
+      font-size: 1.2rem;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      border-radius: 999px;
+      padding: 0.4rem 0.7rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .badge.observed { background: #efe4a8; color: #64520f; }
+    .badge.validated { background: var(--accent-soft); color: #084b45; }
+    .badge.recommended { background: #d9e5ff; color: #24467a; }
+
+    .gap {
+      min-width: 160px;
+    }
+
+    .gap strong {
+      display: block;
+      font-size: 1.1rem;
+    }
+
+    .gap-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: #ece4d7;
+      overflow: hidden;
+      margin-top: 0.45rem;
+    }
+
+    .gap-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #d78247, #b33b2e);
+    }
+
+    .card-body {
+      padding: 1.2rem;
+      display: grid;
+      gap: 1rem;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+
+    .panel {
+      padding: 0.95rem;
+      border-radius: 16px;
+      border: 1px solid rgba(216, 209, 196, 0.9);
+      background: rgba(255,255,255,0.45);
+    }
+
+    .panel h3 {
+      margin: 0 0 0.7rem;
+      font-size: 0.95rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .panel p {
+      margin: 0;
+      line-height: 1.55;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    .btn-save { background: #ddd2bf; color: var(--ink); }
+    .btn-approve { background: var(--accent); color: white; }
+    .btn-reject { background: var(--danger); color: white; }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 4rem 1rem;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      background: rgba(255,255,255,0.45);
+    }
+
+    .toast {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      background: var(--accent);
+      color: white;
+      padding: 0.9rem 1rem;
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 180ms ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 800px) {
+      header { padding-top: 1.2rem; }
+      .card-head, .card-body { padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="shell">
+      <div class="masthead">
+        <div class="title">
+          <div>
+            <h1>Jean-Marc Validator</h1>
+            <div class="sub">Review, enrich and validate process intelligence before it enters the governed corpus.</div>
+          </div>
+          <div class="filters">
+            <button class="active" data-filter="">All</button>
+            <button data-filter="observed">Observed</button>
+            <button data-filter="validated">Validated</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label>
+            API Key
+            <input id="api-key" type="password" placeholder="Optional X-API-Key" />
+          </label>
+          <label>
+            Validator Id
+            <input id="validator-id" type="text" placeholder="name or email" />
+          </label>
+          <label>
+            Auto-refresh
+            <select id="refresh">
+              <option value="15000" selected>15 seconds</option>
+              <option value="30000">30 seconds</option>
+              <option value="0">Off</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="grid" id="cards">
+        <div class="empty">Loading observations…</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const API = '';
+    let currentFilter = '';
+    let refreshHandle = null;
+
+    const cards = document.getElementById('cards');
+    const apiKeyInput = document.getElementById('api-key');
+    const validatorInput = document.getElementById('validator-id');
+    const refreshSelect = document.getElementById('refresh');
+
+    apiKeyInput.value = localStorage.getItem('jean-marc-api-key') || '';
+    validatorInput.value = localStorage.getItem('jean-marc-validator-id') || '';
+
+    apiKeyInput.addEventListener('input', () => localStorage.setItem('jean-marc-api-key', apiKeyInput.value));
+    validatorInput.addEventListener('input', () => localStorage.setItem('jean-marc-validator-id', validatorInput.value));
+
+    function authHeaders() {
+      const headers = {'Content-Type': 'application/json'};
+      if (apiKeyInput.value.trim()) {
+        headers['X-API-Key'] = apiKeyInput.value.trim();
+      }
+      return headers;
+    }
+
+    function showToast(message, isError = false) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.style.background = isError ? '#b33b2e' : '#0d6c63';
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2800);
+    }
+
+    function stringify(value) {
+      return JSON.stringify(value ?? [], null, 2);
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function parseJsonField(raw, fallback, fieldName) {
+      const text = raw.trim();
+      if (!text) return fallback;
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        throw new Error(`Invalid JSON in ${fieldName}`);
+      }
+    }
+
+    async function loadObservations() {
+      const url = currentFilter ? `${API}/observations?state=${currentFilter}` : `${API}/observations`;
+      const response = await fetch(url);
+      const observations = await response.json();
+      renderCards(observations);
+    }
+
+    function renderCards(observations) {
+      if (!observations.length) {
+        cards.innerHTML = '<div class="empty">No observations found for this filter.</div>';
+        return;
+      }
+
+      cards.innerHTML = observations.map(observation => {
+        const gapPercent = Math.round((observation.gap_score || 0) * 100);
+        const corpusId = observation.metadata?.corpus_entry_id
+          ? `<div class="meta">Corpus entry: ${escapeHtml(observation.metadata.corpus_entry_id)}</div>`
+          : '';
+
+        return `
+          <article class="card" id="obs-${observation.id}">
+            <div class="card-head">
+              <div>
+                <h2>${escapeHtml(observation.process_context)}</h2>
+                <div class="meta">Observation ${escapeHtml(observation.id)}</div>
+                ${corpusId}
+              </div>
+              <div class="gap">
+                <span class="badge ${escapeHtml(observation.state)}">${escapeHtml(observation.state)}</span>
+                <strong>${gapPercent}% gap</strong>
+                <div class="gap-bar"><div class="gap-fill" style="width:${gapPercent}%"></div></div>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <div class="two-col">
+                <div class="panel">
+                  <h3>Declared Procedure</h3>
+                  <p>${escapeHtml(observation.declared_procedure || '—')}</p>
+                </div>
+                <div class="panel">
+                  <h3>Observed Behavior</h3>
+                  <p>${escapeHtml(observation.observed_behavior || '—')}</p>
+                </div>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  Declared procedure edit
+                  <textarea data-field="declared_procedure" data-id="${observation.id}">${escapeHtml(observation.declared_procedure || '')}</textarea>
+                </label>
+                <label>
+                  Observed behavior edit
+                  <textarea data-field="observed_behavior" data-id="${observation.id}">${escapeHtml(observation.observed_behavior || '')}</textarea>
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  Examples (one per line)
+                  <textarea data-field="examples" data-id="${observation.id}">${escapeHtml((observation.examples || []).join('\n'))}</textarea>
+                </label>
+                <label>
+                  Metadata (JSON object)
+                  <textarea data-field="metadata" data-id="${observation.id}">${escapeHtml(JSON.stringify(observation.metadata || {}, null, 2))}</textarea>
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  Observed steps (JSON)
+                  <textarea data-field="observed_steps" data-id="${observation.id}">${escapeHtml(stringify(observation.observed_steps))}</textarea>
+                </label>
+                <label>
+                  Decisions (JSON)
+                  <textarea data-field="decisions" data-id="${observation.id}">${escapeHtml(stringify(observation.decisions))}</textarea>
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  Irritants (JSON)
+                  <textarea data-field="irritants" data-id="${observation.id}">${escapeHtml(stringify(observation.irritants))}</textarea>
+                </label>
+                <label>
+                  Business rules (JSON)
+                  <textarea data-field="business_rules" data-id="${observation.id}">${escapeHtml(stringify(observation.business_rules))}</textarea>
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  Input artifacts (JSON)
+                  <textarea data-field="input_artifacts" data-id="${observation.id}">${escapeHtml(stringify(observation.input_artifacts))}</textarea>
+                </label>
+                <label>
+                  Output artifacts (JSON)
+                  <textarea data-field="output_artifacts" data-id="${observation.id}">${escapeHtml(stringify(observation.output_artifacts))}</textarea>
+                </label>
+              </div>
+
+              <div class="actions">
+                <button class="btn btn-save" onclick="saveEnrichment('${observation.id}')">Save enrichment</button>
+                <button class="btn btn-approve" onclick="approve('${observation.id}')" ${observation.state === 'validated' ? 'disabled' : ''}>Approve</button>
+                <button class="btn btn-reject" onclick="reject('${observation.id}')" ${observation.state === 'validated' ? 'disabled' : ''}>Reject</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function fieldValue(id, field) {
+      return document.querySelector(`[data-id="${id}"][data-field="${field}"]`).value;
+    }
+
+    async function saveEnrichment(id) {
+      try {
+        const payload = {
+          declared_procedure: fieldValue(id, 'declared_procedure').trim(),
+          observed_behavior: fieldValue(id, 'observed_behavior').trim(),
+          examples: fieldValue(id, 'examples').split('\n').map(item => item.trim()).filter(Boolean),
+          metadata: parseJsonField(fieldValue(id, 'metadata'), {}, 'metadata'),
+          observed_steps: parseJsonField(fieldValue(id, 'observed_steps'), [], 'observed_steps'),
+          decisions: parseJsonField(fieldValue(id, 'decisions'), [], 'decisions'),
+          irritants: parseJsonField(fieldValue(id, 'irritants'), [], 'irritants'),
+          business_rules: parseJsonField(fieldValue(id, 'business_rules'), [], 'business_rules'),
+          input_artifacts: parseJsonField(fieldValue(id, 'input_artifacts'), [], 'input_artifacts'),
+          output_artifacts: parseJsonField(fieldValue(id, 'output_artifacts'), [], 'output_artifacts'),
+        };
+
+        const response = await fetch(`${API}/observations/${id}/enrich`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          const error = await response.json();
+          showToast(error.detail || 'Unable to save enrichment', true);
+          return;
+        }
+        showToast('Enrichment saved');
+        await loadObservations();
+      } catch (error) {
+        showToast(error.message || 'Invalid enrichment payload', true);
+      }
+    }
+
+    async function approve(id) {
+      const validatorId = validatorInput.value.trim();
+      if (!validatorId) {
+        showToast('Provide a validator id first', true);
+        return;
+      }
+      const response = await fetch(`${API}/observations/${id}/approve`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({validator_id: validatorId}),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        showToast(error.detail || 'Approval failed', true);
+        return;
+      }
+      showToast('Observation approved');
+      await loadObservations();
+    }
+
+    async function reject(id) {
+      const reason = window.prompt('Rejection reason:');
+      if (!reason || !reason.trim()) return;
+      const response = await fetch(`${API}/observations/${id}/reject`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          rejection_reason: reason.trim(),
+          validator_id: validatorInput.value.trim(),
+        }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        showToast(error.detail || 'Rejection failed', true);
+        return;
+      }
+      showToast('Observation rejected');
+      await loadObservations();
+    }
+
+    function configureRefresh() {
+      if (refreshHandle) clearInterval(refreshHandle);
+      if (refreshSelect.value !== '0') {
+        refreshHandle = setInterval(loadObservations, Number(refreshSelect.value));
+      }
+    }
+
+    document.querySelectorAll('.filters button').forEach(button => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('.filters button').forEach(item => item.classList.remove('active'));
+        button.classList.add('active');
+        currentFilter = button.dataset.filter;
+        loadObservations();
+      });
+    });
+
+    refreshSelect.addEventListener('change', configureRefresh);
+
+    loadObservations();
+    configureRefresh();
+  </script>
+</body>
+</html>

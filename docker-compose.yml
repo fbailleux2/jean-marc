@@ -1,0 +1,71 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: jean_marc
+      POSTGRES_PASSWORD: jean_marc
+      POSTGRES_DB: jean_marc
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jean_marc -d jean_marc"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  aggregator:
+    build: .
+    command: jean-marc-aggregator
+    ports:
+      - "8100:8100"
+    environment:
+      - JEAN_STORE=postgres
+      - JEAN_PG_DSN=postgresql://jean_marc:jean_marc@postgres/jean_marc
+      - JEAN_API_KEY=${JEAN_API_KEY:-}
+      - JEAN_VALIDATOR_URL=http://validator:8200
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  validator:
+    build: .
+    command: jean-marc-validator
+    ports:
+      - "8200:8200"
+    environment:
+      - JEAN_API_KEY=${JEAN_API_KEY:-}
+      - JEAN_OBS_STORE_PATH=/data/observations.db
+      - JEAN_FLOWFABRIC_WEBHOOK=${JEAN_FLOWFABRIC_WEBHOOK:-}
+      - JEAN_KFABRIC_URL=${JEAN_KFABRIC_URL:-}
+      - JEAN_KFABRIC_API_KEY=${JEAN_KFABRIC_API_KEY:-}
+    volumes:
+      - validator-data:/data
+    depends_on:
+      aggregator:
+        condition: service_started
+
+  kfabric-mock:
+    build: ./services/kfabric-mock
+    ports:
+      - "8300:8300"
+
+  agent-dev:
+    build: .
+    command: jean-marc-agent
+    environment:
+      - JEAN_AGGREGATOR_URL=http://aggregator:8100
+      - JEAN_PROCESS_CONTEXT=invoice-exception
+      - JEAN_WORKSTATION_ID=dev-workstation-001
+      - JEAN_BUFFER_PATH=/data/jean-marc-agent.db
+    volumes:
+      - agent-data:/data
+    depends_on:
+      aggregator:
+        condition: service_started
+
+volumes:
+  agent-data:
+  pg-data:
+  validator-data:

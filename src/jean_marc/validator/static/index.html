@@ -477,13 +477,24 @@
 
               <div class="two-col">
                 <label>
+                  Recommendations (JSON)
+                  <textarea data-field="recommendations" data-id="${observation.id}">${escapeHtml(stringify(observation.recommendations))}</textarea>
+                </label>
+                <label>
                   Input artifacts (JSON)
                   <textarea data-field="input_artifacts" data-id="${observation.id}">${escapeHtml(stringify(observation.input_artifacts))}</textarea>
                 </label>
+              </div>
+
+              <div class="two-col">
                 <label>
                   Output artifacts (JSON)
                   <textarea data-field="output_artifacts" data-id="${observation.id}">${escapeHtml(stringify(observation.output_artifacts))}</textarea>
                 </label>
+                <div class="panel">
+                  <h3>Machine-readable bundle</h3>
+                  <p>The process map and report generated upstream are preserved in metadata and sent to the governed corpus on approval.</p>
+                </div>
               </div>
 
               <div class="actions">
@@ -512,6 +523,7 @@
           decisions: parseJsonField(fieldValue(id, 'decisions'), [], 'decisions'),
           irritants: parseJsonField(fieldValue(id, 'irritants'), [], 'irritants'),
           business_rules: parseJsonField(fieldValue(id, 'business_rules'), [], 'business_rules'),
+          recommendations: parseJsonField(fieldValue(id, 'recommendations'), [], 'recommendations'),
           input_artifacts: parseJsonField(fieldValue(id, 'input_artifacts'), [], 'input_artifacts'),
           output_artifacts: parseJsonField(fieldValue(id, 'output_artifacts'), [], 'output_artifacts'),
         };

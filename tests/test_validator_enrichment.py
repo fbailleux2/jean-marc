@@ -49,11 +49,20 @@ def test_enrich_observation_updates_structured_fields():
             "business_rules": [
                 {"condition": "VIP customer", "outcome": "Prioritize the case", "source": "analyst"}
             ],
-            "metadata": {"analyst_note": "Validated with ops lead"},
+            "recommendations": [
+                {
+                    "title": "Automate ERP hand-off",
+                    "description": "Remove the manual spreadsheet bridge.",
+                    "automation_potential": 0.9,
+                }
+            ],
+            "metadata": {"analyst_note": "Validated with ops lead", "extra": {"reviewed": True}},
         },
     )
     assert enrich.status_code == 200
     body = enrich.json()
     assert body["examples"] == ["Client email -> Excel -> SAP"]
     assert body["business_rules"][0]["condition"] == "VIP customer"
+    assert body["recommendations"][0]["title"] == "Automate ERP hand-off"
     assert body["metadata"]["analyst_note"] == "Validated with ops lead"
+    assert body["metadata"]["extra"]["reviewed"] is True

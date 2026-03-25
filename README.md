@@ -16,11 +16,13 @@ and AI-readiness. It is not a surveillance tool.
 - Reconstructed process analysis per `process_context`
 - Aggregated observed steps with frequency and average duration
 - Inferred decision points and business rules
-- Irritant detection for context switching, rework, waiting and manual transcription
+- Irritant detection for context switching, rework, waiting, lookup churn, approval bottlenecks and manual transcription
 - Input/output artifact extraction
+- Rich connectors for ERP, annotations, email, documents, lookups and approvals
+- Mermaid and Markdown exports of reconstructed process maps
+- Privacy and retention endpoints for workstation export, erase and purge
 - Validator enrichment workflow before approval
 - Machine-readable corpus bundle on approval
-- Operator annotation connector
 
 ## Architecture
 
@@ -97,8 +99,18 @@ uv run python scripts/smoke_test_agent.py --dry-run
 - `GET /procedures`
 - `GET /procedures/{process_context}`
 - `GET /analysis/{process_context}`
+- `GET /analysis/{process_context}/recommendations`
+- `GET /analysis/{process_context}/mermaid`
+- `GET /analysis/{process_context}/report`
+- `GET /privacy/workstations/{workstation_id}/export`
+- `DELETE /privacy/workstations/{workstation_id}`
+- `POST /retention/purge`
 - `POST /connectors/erp/events`
 - `POST /connectors/annotations`
+- `POST /connectors/email/events`
+- `POST /connectors/documents/events`
+- `POST /connectors/lookups/events`
+- `POST /connectors/approvals/events`
 
 ### Validator
 
@@ -155,7 +167,28 @@ The analysis contains:
 - input artifacts
 - output artifacts
 - business rules
+- recommendations
+- Mermaid process map export
 - coverage and divergence scores
+
+## Example: export a process map and report
+
+```bash
+curl http://localhost:8100/analysis/invoice-exception/mermaid
+curl http://localhost:8100/analysis/invoice-exception/report
+```
+
+## Example: privacy export and retention purge
+
+```bash
+curl http://localhost:8100/privacy/workstations/ws-001/export
+
+curl -X DELETE http://localhost:8100/privacy/workstations/ws-001
+
+curl -X POST http://localhost:8100/retention/purge \
+  -H "Content-Type: application/json" \
+  -d '{"before": "2026-01-01T00:00:00Z"}'
+```
 
 ## Example: enrich an observation before approval
 
@@ -199,7 +232,7 @@ uv run python -m pytest tests -q
 
 At the time this project was generated, the suite was green with:
 
-- `173 passed`
+- `177 passed`
 - `1 skipped`
 
 ## Repository

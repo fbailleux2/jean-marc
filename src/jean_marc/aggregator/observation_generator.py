@@ -7,6 +7,7 @@ import os
 import httpx
 import structlog
 
+from jean_marc.aggregator.analysis_exporter import AnalysisExporter
 from jean_marc.models import FieldObservation, PatternHypothesis, ProcedureDefinition, ProcessAnalysis
 
 log = structlog.get_logger()
@@ -25,6 +26,7 @@ class ObservationGenerator:
         else:
             raw = os.environ.get(_THRESHOLD_ENV)
             self.threshold = float(raw) if raw else _DEFAULT_THRESHOLD
+        self._exporter = AnalysisExporter()
 
     def generate(self, hypotheses: list[PatternHypothesis]) -> list[FieldObservation]:
         """Backward-compatible fallback based only on high-confidence patterns."""
@@ -87,11 +89,16 @@ class ObservationGenerator:
             input_artifacts=analysis.input_artifacts,
             output_artifacts=analysis.output_artifacts,
             business_rules=analysis.business_rules,
+            recommendations=analysis.recommendations,
             examples=analysis.summary and [analysis.summary] or [],
             metadata={
                 "coverage_score": analysis.coverage_score,
                 "analysis_id": analysis.id,
                 "procedure_id": analysis.procedure_id,
+                "process_map_mermaid": (
+                    analysis.process_map_mermaid or self._exporter.to_mermaid(analysis)
+                ),
+                "analysis_report_markdown": self._exporter.to_markdown(analysis, procedure),
             },
         )
         return [observation]

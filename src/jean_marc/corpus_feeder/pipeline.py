@@ -56,7 +56,16 @@ class CorpusPipeline:
                         "input_artifacts": [artifact.model_dump(mode="json") for artifact in observation.input_artifacts],
                         "output_artifacts": [artifact.model_dump(mode="json") for artifact in observation.output_artifacts],
                         "business_rules": [rule.model_dump(mode="json") for rule in observation.business_rules],
+                        "recommendations": [
+                            recommendation.model_dump(mode="json")
+                            for recommendation in observation.recommendations
+                        ],
                         "examples": observation.examples,
+                        "process_map_mermaid": observation.metadata.get("process_map_mermaid", ""),
+                        "analysis_report_markdown": observation.metadata.get(
+                            "analysis_report_markdown",
+                            "",
+                        ),
                     },
                 }
             }

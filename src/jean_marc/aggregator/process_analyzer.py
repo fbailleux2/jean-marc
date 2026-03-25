@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from statistics import mean
 
+from jean_marc.aggregator.analysis_exporter import AnalysisExporter
 from jean_marc.models import (
     ArtifactDirection,
     ArtifactIO,
@@ -19,6 +20,7 @@ from jean_marc.models import (
     IrritantKind,
     ObservedStep,
     PatternHypothesis,
+    ProcessRecommendation,
     ProcedureDefinition,
     ProcedureStep,
     ProcessAnalysis,
@@ -50,6 +52,9 @@ class _StepBucket:
 class ProcessAnalyzer:
     """Turns raw traces into a machine-readable process map."""
 
+    def __init__(self) -> None:
+        self._exporter = AnalysisExporter()
+
     def analyze(
         self,
         traces: list[SessionTrace],
@@ -74,8 +79,14 @@ class ProcessAnalyzer:
         business_rules = self._collect_business_rules(procedure, decisions)
         coverage_score = self._coverage_score(observed_steps, procedure)
         divergence_score = self._divergence_score(observed_steps, procedure, irritants)
+        recommendations = self._build_recommendations(
+            procedure=procedure,
+            irritants=irritants,
+            coverage_score=coverage_score,
+            divergence_score=divergence_score,
+        )
 
-        return ProcessAnalysis(
+        analysis = ProcessAnalysis(
             process_context=process_context,
             procedure_id=procedure.id if procedure else None,
             procedure_name=procedure.name if procedure else None,
@@ -86,6 +97,7 @@ class ProcessAnalyzer:
             input_artifacts=input_artifacts,
             output_artifacts=output_artifacts,
             business_rules=business_rules,
+            recommendations=recommendations,
             supporting_patterns=[p.id for p in patterns],
             coverage_score=coverage_score,
             divergence_score=divergence_score,
@@ -96,6 +108,7 @@ class ProcessAnalyzer:
                 procedure=procedure,
             ),
         )
+        return analysis.model_copy(update={"process_map_mermaid": self._exporter.to_mermaid(analysis)})
 
     def _aggregate_steps(self, traces: list[SessionTrace]) -> list[ObservedStep]:
         buckets: dict[tuple[str, str], _StepBucket] = {}
@@ -195,6 +208,27 @@ class ProcessAnalyzer:
             return "Process ERP event"
         if event.type == EventType.ANNOTATION:
             return "Capture operator annotation"
+        if event.type == EventType.CUSTOM:
+            action = str(event.payload.get("action", "")).strip().lower()
+            if action == "email_received":
+                return "Review inbound email"
+            if action == "email_sent":
+                return "Send outbound email"
+            if action == "document_opened":
+                kind = str(event.payload.get("document_kind", "document")).strip().lower()
+                return f"Review {kind}"
+            if action == "document_exported":
+                kind = str(event.payload.get("document_kind", "document")).strip().lower()
+                return f"Export {kind}"
+            if action == "lookup":
+                system = str(event.payload.get("system", app)).strip()
+                return f"Search in {system}"
+            if action == "approval_requested":
+                return "Request approval"
+            if action == "approval_received":
+                return "Receive approval"
+            if action:
+                return action.replace("_", " ").title()
         if event.type == EventType.APP_FOCUS:
             return f"Open {app}"
         if event.type == EventType.SAVE:
@@ -290,6 +324,7 @@ class ProcessAnalyzer:
         for trace in traces:
             events = sorted(trace.events, key=lambda event: event.timestamp)
             app_focuses = [event.app for event in events if event.type == EventType.APP_FOCUS]
+            reference_to_apps: dict[str, set[str]] = defaultdict(set)
 
             if len(app_focuses) >= 3:
                 switches = sum(1 for left, right in zip(app_focuses, app_focuses[1:]) if left != right)
@@ -352,6 +387,23 @@ class ProcessAnalyzer:
 
             for current, nxt in zip(events, events[1:]):
                 gap = (nxt.timestamp - current.timestamp).total_seconds()
+                if current.type == EventType.CUSTOM and current.payload.get("action") == "lookup":
+                    key = (IrritantKind.SEARCH, "Repeated lookup and search")
+                    irritant = irritants.setdefault(
+                        key,
+                        Irritant(
+                            kind=IrritantKind.SEARCH,
+                            title="Repeated lookup and search",
+                            description=(
+                                "Operators repeatedly search for information instead of retrieving "
+                                "it through a stable integrated path."
+                            ),
+                            severity=0.65,
+                        ),
+                    )
+                    irritant.frequency += 1
+                    irritant.evidence.append(f"{trace.session_id}: {current.payload.get('system', current.app)}")
+
                 if gap >= 120:
                     key = (IrritantKind.WAITING, "Long wait between actions")
                     irritant = irritants.setdefault(
@@ -370,6 +422,55 @@ class ProcessAnalyzer:
                     irritant.evidence.append(
                         f"{trace.session_id}: {current.app} -> {nxt.app} ({int(gap)}s)"
                     )
+
+                if (
+                    gap >= 300
+                    and (
+                        current.type == EventType.SUBMIT
+                        or current.payload.get("action") == "approval_requested"
+                    )
+                ):
+                    key = (IrritantKind.VALIDATION_BOTTLENECK, "Approval bottleneck")
+                    irritant = irritants.setdefault(
+                        key,
+                        Irritant(
+                            kind=IrritantKind.VALIDATION_BOTTLENECK,
+                            title="Approval bottleneck",
+                            description=(
+                                "A submit or approval request is followed by a long idle period, "
+                                "which suggests manual approval latency."
+                            ),
+                            severity=0.72,
+                        ),
+                    )
+                    irritant.frequency += 1
+                    irritant.evidence.append(
+                        f"{trace.session_id}: {current.app} idle {int(gap)}s after approval request"
+                    )
+
+            for event in events:
+                for key_name in ("invoice_id", "supplier_code", "document_id", "reference_id", "thread_id"):
+                    value = event.payload.get(key_name)
+                    if value:
+                        reference_to_apps[f"{key_name}:{value}"].add(event.app)
+
+            for reference, apps in reference_to_apps.items():
+                if len(apps) >= 2:
+                    key = (IrritantKind.DOUBLE_ENTRY, "Same reference across multiple tools")
+                    irritant = irritants.setdefault(
+                        key,
+                        Irritant(
+                            kind=IrritantKind.DOUBLE_ENTRY,
+                            title="Same reference across multiple tools",
+                            description=(
+                                "The same business reference appears across several tools, "
+                                "which is often a symptom of double entry."
+                            ),
+                            severity=0.78,
+                        ),
+                    )
+                    irritant.frequency += 1
+                    irritant.evidence.append(f"{trace.session_id}: {reference} -> {', '.join(sorted(apps))}")
 
         ordered = list(irritants.values())
         ordered.sort(key=lambda item: (-item.severity, -item.frequency, item.title))
@@ -459,6 +560,48 @@ class ProcessAnalyzer:
                     )
                     if note:
                         artifact.examples = sorted(set([*artifact.examples, note]))
+
+                if event.type == EventType.CUSTOM:
+                    action = str(event.payload.get("action", "")).strip().lower()
+                    if action in {"email_received", "email_sent"}:
+                        direction = (
+                            ArtifactDirection.INPUT if action == "email_received" else ArtifactDirection.OUTPUT
+                        )
+                        collection = inputs if direction == ArtifactDirection.INPUT else outputs
+                        key = ("Connector email", ArtifactKind.EMAIL, direction)
+                        collection.setdefault(
+                            key,
+                            ArtifactIO(
+                                name="Connector email",
+                                kind=ArtifactKind.EMAIL,
+                                direction=direction,
+                                source=event.app,
+                                description="Structured email artifact received through the connector.",
+                                examples=[
+                                    str(event.payload.get("intent", "") or event.payload.get("thread_id", "")).strip()
+                                ] if event.payload.get("intent") or event.payload.get("thread_id") else [],
+                            ),
+                        )
+
+                    if action in {"document_opened", "document_exported"}:
+                        direction = (
+                            ArtifactDirection.INPUT if action == "document_opened" else ArtifactDirection.OUTPUT
+                        )
+                        collection = inputs if direction == ArtifactDirection.INPUT else outputs
+                        kind_raw = str(event.payload.get("format", "")).lower()
+                        kind = ArtifactKind.PDF if kind_raw == "pdf" else ArtifactKind.FILE
+                        name = str(event.payload.get("document_kind", "document")).replace("_", " ")
+                        key = (name.title(), kind, direction)
+                        collection.setdefault(
+                            key,
+                            ArtifactIO(
+                                name=name.title(),
+                                kind=kind,
+                                direction=direction,
+                                source=event.app,
+                                description="Structured document artifact sent by the document connector.",
+                            ),
+                        )
 
                 if event.type == EventType.SUBMIT:
                     key = ("Submitted request", ArtifactKind.FORM, ArtifactDirection.OUTPUT)
@@ -572,3 +715,65 @@ class ProcessAnalyzer:
             f"{prefix}Jean-Marc reconstructed the live workflow around {top_steps}. "
             f"It found {decision_count} decision point(s) and {irritant_count} recurring irritant(s)."
         )
+
+    def _build_recommendations(
+        self,
+        *,
+        procedure: ProcedureDefinition | None,
+        irritants: list[Irritant],
+        coverage_score: float,
+        divergence_score: float,
+    ) -> list[ProcessRecommendation]:
+        recommendations: dict[str, ProcessRecommendation] = {}
+
+        if not procedure or not procedure.steps:
+            recommendations["declared-baseline"] = ProcessRecommendation(
+                title="Register a declared baseline",
+                description="Document the official process so the observed reality can be compared step by step.",
+                rationale="Coverage stays weak without a declared baseline.",
+                automation_potential=0.4,
+            )
+        elif coverage_score < 0.75:
+            recommendations["refine-baseline"] = ProcessRecommendation(
+                title="Refine the declared procedure",
+                description="Some declared steps do not match reality. Review the baseline with field operators.",
+                rationale=f"Coverage score is {coverage_score:.2f}.",
+                automation_potential=0.35,
+            )
+
+        for irritant in irritants:
+            if irritant.kind in {IrritantKind.MANUAL_TRANSCRIPTION, IrritantKind.DOUBLE_ENTRY}:
+                recommendations["integration"] = ProcessRecommendation(
+                    title="Automate cross-tool data flow",
+                    description="Replace manual copy-paste and double entry with a connector or workflow hand-off.",
+                    rationale=irritant.description,
+                    automation_potential=0.9,
+                    impacted_steps=irritant.impacted_steps,
+                    related_irritants=[irritant.title],
+                )
+            elif irritant.kind == IrritantKind.SEARCH:
+                recommendations["lookup"] = ProcessRecommendation(
+                    title="Centralize lookup data",
+                    description="Provide one trusted lookup surface instead of repeated searches across tools.",
+                    rationale=irritant.description,
+                    automation_potential=0.7,
+                    related_irritants=[irritant.title],
+                )
+            elif irritant.kind in {IrritantKind.WAITING, IrritantKind.VALIDATION_BOTTLENECK}:
+                recommendations["approval"] = ProcessRecommendation(
+                    title="Shorten approval latency",
+                    description="Introduce approval SLA tracking or policy-based auto-approval for low-risk cases.",
+                    rationale=irritant.description,
+                    automation_potential=0.82,
+                    related_irritants=[irritant.title],
+                )
+
+        if divergence_score >= 0.8:
+            recommendations["process-review"] = ProcessRecommendation(
+                title="Run a formal process review",
+                description="The real workflow differs strongly from the declared one. Run a workshop with operations and process owners.",
+                rationale=f"Divergence score is {divergence_score:.2f}.",
+                automation_potential=0.25,
+            )
+
+        return list(recommendations.values())

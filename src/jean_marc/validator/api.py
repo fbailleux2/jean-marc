@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from enum import StrEnum
+from typing import Any
 from typing import AsyncGenerator
 
 import structlog
@@ -25,6 +26,7 @@ from jean_marc.models import (
     FieldObservation,
     Irritant,
     ObservedStep,
+    ProcessRecommendation,
     ProcedureState,
 )
 from jean_marc.validator.store import InMemoryObservationStore, ObservationStore, make_obs_store
@@ -82,8 +84,9 @@ class EnrichObservationRequest(BaseModel):
     input_artifacts: list[ArtifactIO] | None = None
     output_artifacts: list[ArtifactIO] | None = None
     business_rules: list[BusinessRule] | None = None
+    recommendations: list[ProcessRecommendation] | None = None
     examples: list[str] | None = None
-    metadata: dict[str, str | int | float | bool | None] | None = None
+    metadata: dict[str, Any] | None = None
 
 
 async def _get_or_404(obs_id: str) -> FieldObservation:

@@ -198,6 +198,18 @@ class Irritant(BaseModel):
     impacted_steps: list[str] = Field(default_factory=list)
 
 
+class ProcessRecommendation(BaseModel):
+    """A recommended next action to improve or automate part of the process."""
+
+    id: str = Field(default_factory=_uuid)
+    title: str
+    description: str
+    rationale: str = Field(default="")
+    automation_potential: float = Field(default=0.5, ge=0.0, le=1.0)
+    impacted_steps: list[str] = Field(default_factory=list)
+    related_irritants: list[str] = Field(default_factory=list)
+
+
 class ProcedureStep(BaseModel):
     """A declared or observed step in a process."""
 
@@ -260,10 +272,12 @@ class ProcessAnalysis(BaseModel):
     input_artifacts: list[ArtifactIO] = Field(default_factory=list)
     output_artifacts: list[ArtifactIO] = Field(default_factory=list)
     business_rules: list[BusinessRule] = Field(default_factory=list)
+    recommendations: list[ProcessRecommendation] = Field(default_factory=list)
     supporting_patterns: list[str] = Field(default_factory=list)
     coverage_score: float = Field(default=0.0, ge=0.0, le=1.0)
     divergence_score: float = Field(default=0.0, ge=0.0, le=1.0)
     summary: str = Field(default="")
+    process_map_mermaid: str = Field(default="")
     generated_at: datetime = Field(default_factory=_now)
     schema_version: str = Field(default="2.0")
 
@@ -293,6 +307,7 @@ class FieldObservation(BaseModel):
     input_artifacts: list[ArtifactIO] = Field(default_factory=list)
     output_artifacts: list[ArtifactIO] = Field(default_factory=list)
     business_rules: list[BusinessRule] = Field(default_factory=list)
+    recommendations: list[ProcessRecommendation] = Field(default_factory=list)
     examples: list[str] = Field(default_factory=list)
     state: ProcedureState = Field(default=ProcedureState.OBSERVED)
     metadata: dict[str, Any] = Field(

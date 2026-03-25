@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jean-Marc Analytics</title>
+  <style>
+    :root {
+      --bg: #f4efe6;
+      --ink: #1d2a2f;
+      --muted: #6b7474;
+      --panel: rgba(255, 251, 244, 0.9);
+      --panel-strong: rgba(255, 255, 255, 0.95);
+      --line: #d9cfbf;
+      --accent: #0b7364;
+      --accent-soft: #d6efe8;
+      --signal: #cb6f3f;
+      --signal-soft: #f3dfd2;
+      --shadow: 0 18px 42px rgba(31, 42, 47, 0.08);
+      --radius: 24px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(11,115,100,0.13), transparent 32%),
+        radial-gradient(circle at top right, rgba(203,111,63,0.09), transparent 28%),
+        linear-gradient(180deg, #fbf7f1 0%, var(--bg) 100%);
+    }
+
+    .shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 1.4rem;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-radius: 34px;
+      padding: 1.6rem;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,0.92), rgba(247,242,233,0.88)),
+        linear-gradient(120deg, rgba(11,115,100,0.08), rgba(203,111,63,0.06));
+      border: 1px solid rgba(217, 207, 191, 0.9);
+      box-shadow: var(--shadow);
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: auto -80px -100px auto;
+      width: 220px;
+      height: 220px;
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(11,115,100,0.16), transparent 70%);
+    }
+
+    .hero-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: end;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: "Iowan Old Style", Georgia, serif;
+      font-size: clamp(2.2rem, 4vw, 4rem);
+      letter-spacing: -0.04em;
+    }
+
+    .lede {
+      max-width: 72ch;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-top: 0.5rem;
+    }
+
+    .stamp {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .kpis {
+      margin-top: 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .kpi {
+      padding: 1rem;
+      border-radius: 20px;
+      background: rgba(255,255,255,0.75);
+      border: 1px solid rgba(217, 207, 191, 0.9);
+    }
+
+    .kpi-label {
+      display: block;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 0.45rem;
+    }
+
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+    }
+
+    .layout {
+      margin-top: 1rem;
+      display: grid;
+      grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+      gap: 1rem;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(217, 207, 191, 0.9);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 1.1rem 1.2rem;
+      border-bottom: 1px solid rgba(217, 207, 191, 0.7);
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: center;
+      flex-wrap: wrap;
+      background: linear-gradient(180deg, rgba(255,255,255,0.72), rgba(255,255,255,0.3));
+    }
+
+    .panel-head h2, .panel-head h3 {
+      margin: 0;
+      font-size: 1rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .panel-body {
+      padding: 1rem 1.15rem 1.2rem;
+    }
+
+    .search {
+      width: 100%;
+      padding: 0.8rem 0.9rem;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      color: var(--ink);
+      font: inherit;
+    }
+
+    .process-list {
+      display: grid;
+      gap: 0.8rem;
+      max-height: 68vh;
+      overflow: auto;
+      padding-right: 0.15rem;
+    }
+
+    .process-card {
+      padding: 1rem;
+      border-radius: 20px;
+      border: 1px solid rgba(217, 207, 191, 0.85);
+      background: rgba(255,255,255,0.68);
+      cursor: pointer;
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+
+    .process-card:hover {
+      transform: translateY(-1px);
+    }
+
+    .process-card.active {
+      border-color: rgba(11, 115, 100, 0.6);
+      background: linear-gradient(180deg, rgba(214,239,232,0.62), rgba(255,255,255,0.82));
+    }
+
+    .process-card h4 {
+      margin: 0 0 0.35rem;
+      font-size: 1rem;
+    }
+
+    .subline {
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.75rem;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.35rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      background: #ece4d7;
+      color: #54483f;
+    }
+
+    .chip.signal {
+      background: var(--signal-soft);
+      color: #8e4721;
+    }
+
+    .chip.good {
+      background: var(--accent-soft);
+      color: #0b594d;
+    }
+
+    .detail-grid {
+      display: grid;
+      gap: 1rem;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .metric-box, .story-box, .export-box, .list-box {
+      padding: 1rem;
+      border-radius: 20px;
+      border: 1px solid rgba(217, 207, 191, 0.85);
+      background: rgba(255,255,255,0.72);
+    }
+
+    .metric-box strong {
+      display: block;
+      font-size: 1.4rem;
+      margin-top: 0.2rem;
+    }
+
+    .story-box p {
+      margin: 0;
+      color: var(--ink);
+      line-height: 1.65;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 0.9rem;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 0.6rem;
+    }
+
+    .timeline-item {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      gap: 0.8rem;
+      align-items: start;
+    }
+
+    .timeline-index {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: var(--accent-soft);
+      color: #0b594d;
+      font-weight: 800;
+    }
+
+    .timeline-copy strong {
+      display: block;
+      margin-bottom: 0.15rem;
+    }
+
+    .timeline-copy span {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: #efe7da;
+      overflow: hidden;
+      margin-top: 0.45rem;
+    }
+
+    .bar > div {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--signal));
+    }
+
+    .export-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .export-tabs button {
+      border: 0;
+      border-radius: 999px;
+      padding: 0.65rem 0.9rem;
+      cursor: pointer;
+      background: #ece4d7;
+      color: var(--ink);
+      font: inherit;
+      font-weight: 700;
+    }
+
+    .export-tabs button.active {
+      background: var(--accent);
+      color: white;
+    }
+
+    pre {
+      margin: 0;
+      padding: 1rem;
+      border-radius: 18px;
+      background: #fbfaf7;
+      border: 1px solid rgba(217, 207, 191, 0.85);
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 0.83rem;
+      line-height: 1.55;
+    }
+
+    .empty {
+      padding: 3rem 1rem;
+      color: var(--muted);
+      text-align: center;
+      border: 1px dashed var(--line);
+      border-radius: 24px;
+      background: rgba(255,255,255,0.52);
+    }
+
+    .footer-note {
+      margin-top: 0.9rem;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 980px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .process-list {
+        max-height: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="hero">
+      <div class="hero-head">
+        <div>
+          <div class="stamp">Jean-Marc Aggregator</div>
+          <h1>Process Intelligence Atlas</h1>
+          <div class="lede">
+            Portfolio view for declared-vs-real workflows. Track divergence, surface hidden decisions,
+            prioritize irritants, and export machine-readable maps without leaving the aggregator.
+          </div>
+        </div>
+      </div>
+      <div class="kpis" id="kpis">
+        <div class="kpi"><span class="kpi-label">Loading</span><span class="kpi-value">...</span></div>
+      </div>
+    </section>
+
+    <section class="layout">
+      <aside class="panel">
+        <div class="panel-head">
+          <h2>Process Portfolio</h2>
+          <span class="subline" id="process-count">0 processes</span>
+        </div>
+        <div class="panel-body">
+          <input id="search" class="search" type="search" placeholder="Filter by process context or procedure name" />
+          <div class="process-list" id="process-list"></div>
+        </div>
+      </aside>
+
+      <main class="panel">
+        <div class="panel-head">
+          <h2 id="detail-title">Process Detail</h2>
+          <span class="subline" id="detail-updated">Select a process</span>
+        </div>
+        <div class="panel-body" id="detail">
+          <div class="empty">Choose a process on the left to inspect steps, irritants, recommendations and exports.</div>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      processes: [],
+      selected: null,
+      exportMode: 'mermaid',
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function pct(value) {
+      return `${Math.round((value || 0) * 100)}%`;
+    }
+
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Request failed: ${response.status}`);
+      }
+      return response.json();
+    }
+
+    async function fetchText(url) {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Request failed: ${response.status}`);
+      }
+      return response.text();
+    }
+
+    async function loadOverview() {
+      const overview = await fetchJson('/analytics/overview');
+      const kpis = [
+        ['Processes', overview.process_count],
+        ['Declared', overview.declared_process_count],
+        ['Active', overview.active_process_count],
+        ['Traces', overview.trace_count],
+        ['Events', overview.event_count],
+        ['Avg coverage', pct(overview.avg_coverage_score)],
+        ['Avg divergence', pct(overview.avg_divergence_score)],
+        ['High gap', overview.high_gap_process_count],
+      ];
+      document.getElementById('kpis').innerHTML = kpis.map(([label, value]) => `
+        <div class="kpi">
+          <span class="kpi-label">${escapeHtml(label)}</span>
+          <span class="kpi-value">${escapeHtml(value)}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderProcessList(processes) {
+      const mount = document.getElementById('process-list');
+      document.getElementById('process-count').textContent = `${processes.length} processes`;
+
+      if (!processes.length) {
+        mount.innerHTML = '<div class="empty">No reconstructed analyses yet.</div>';
+        return;
+      }
+
+      mount.innerHTML = processes.map(item => `
+        <article class="process-card ${state.selected === item.process_context ? 'active' : ''}" data-process="${escapeHtml(item.process_context)}">
+          <h4>${escapeHtml(item.procedure_name || item.process_context)}</h4>
+          <div class="subline">${escapeHtml(item.process_context)}</div>
+          <div class="subline" style="margin-top:0.45rem">${escapeHtml(item.summary)}</div>
+          <div class="chips">
+            <span class="chip good">Coverage ${pct(item.coverage_score)}</span>
+            <span class="chip signal">Gap ${pct(item.divergence_score)}</span>
+            <span class="chip">${item.recommendation_count} recs</span>
+            <span class="chip">${item.irritant_count} irritants</span>
+          </div>
+        </article>
+      `).join('');
+
+      mount.querySelectorAll('.process-card').forEach(card => {
+        card.addEventListener('click', () => {
+          selectProcess(card.dataset.process);
+        });
+      });
+    }
+
+    function renderListBox(title, items, emptyCopy) {
+      if (!items.length) {
+        return `
+          <div class="list-box">
+            <h3>${escapeHtml(title)}</h3>
+            <div class="subline">${escapeHtml(emptyCopy)}</div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="list-box">
+          <h3>${escapeHtml(title)}</h3>
+          <div class="chips">
+            ${items.map(item => `<span class="chip">${escapeHtml(item)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    async function renderDetail(processContext) {
+      const [analysis, mermaid, bpmn, report] = await Promise.all([
+        fetchJson(`/analysis/${processContext}`),
+        fetchText(`/analysis/${processContext}/mermaid`),
+        fetchText(`/analysis/${processContext}/bpmn`),
+        fetchText(`/analysis/${processContext}/report`),
+      ]);
+
+      const selectedItem = state.processes.find(item => item.process_context === processContext);
+      document.getElementById('detail-title').textContent = selectedItem?.procedure_name || processContext;
+      document.getElementById('detail-updated').textContent = `Updated ${new Date(analysis.generated_at).toLocaleString()}`;
+
+      const steps = analysis.observed_steps || [];
+      const irritants = analysis.irritants || [];
+      const recommendations = analysis.recommendations || [];
+      const decisions = analysis.decisions || [];
+
+      const exports = {
+        mermaid,
+        bpmn,
+        report,
+      };
+
+      const detail = document.getElementById('detail');
+      detail.innerHTML = `
+        <div class="detail-grid">
+          <section class="story-box">
+            <p>${escapeHtml(analysis.summary || 'No summary available yet.')}</p>
+          </section>
+
+          <section class="summary">
+            <div class="metric-box">
+              <span class="kpi-label">Coverage</span>
+              <strong>${pct(analysis.coverage_score)}</strong>
+              <div class="bar"><div style="width:${pct(analysis.coverage_score)}"></div></div>
+            </div>
+            <div class="metric-box">
+              <span class="kpi-label">Divergence</span>
+              <strong>${pct(analysis.divergence_score)}</strong>
+              <div class="bar"><div style="width:${pct(analysis.divergence_score)}"></div></div>
+            </div>
+            <div class="metric-box">
+              <span class="kpi-label">Decisions</span>
+              <strong>${decisions.length}</strong>
+              <div class="subline">${analysis.procedure_name || 'Undeclared baseline'}</div>
+            </div>
+            <div class="metric-box">
+              <span class="kpi-label">Irritants</span>
+              <strong>${irritants.length}</strong>
+              <div class="subline">${recommendations.length} recommendations proposed</div>
+            </div>
+          </section>
+
+          <section class="two-col">
+            <div class="list-box">
+              <h3>Observed Steps</h3>
+              <div class="timeline">
+                ${steps.length ? steps.map(step => `
+                  <div class="timeline-item">
+                    <div class="timeline-index">${step.position}</div>
+                    <div class="timeline-copy">
+                      <strong>${escapeHtml(step.label)}</strong>
+                      <span>${escapeHtml(step.app || 'unknown app')} · ${step.frequency} traces · ${step.average_duration_seconds ?? 'n/a'}s avg</span>
+                    </div>
+                  </div>
+                `).join('') : '<div class="subline">No stable steps yet.</div>'}
+              </div>
+            </div>
+
+            <div class="list-box">
+              <h3>Recommendations</h3>
+              <div class="timeline">
+                ${recommendations.length ? recommendations.map((item, index) => `
+                  <div class="timeline-item">
+                    <div class="timeline-index">${index + 1}</div>
+                    <div class="timeline-copy">
+                      <strong>${escapeHtml(item.title)}</strong>
+                      <span>${escapeHtml(item.description)} · automation ${pct(item.automation_potential)}</span>
+                    </div>
+                  </div>
+                `).join('') : '<div class="subline">No recommendations yet.</div>'}
+              </div>
+            </div>
+          </section>
+
+          <section class="two-col">
+            ${renderListBox('Top Irritants', irritants.slice(0, 5).map(item => item.title), 'No recurring irritants detected.')}
+            ${renderListBox('Top Decisions', decisions.slice(0, 5).map(item => item.question), 'No hidden decisions inferred yet.')}
+          </section>
+
+          <section class="export-box">
+            <div class="export-tabs">
+              <button class="${state.exportMode === 'mermaid' ? 'active' : ''}" data-mode="mermaid">Mermaid</button>
+              <button class="${state.exportMode === 'bpmn' ? 'active' : ''}" data-mode="bpmn">BPMN</button>
+              <button class="${state.exportMode === 'report' ? 'active' : ''}" data-mode="report">Report</button>
+            </div>
+            <pre id="export-content">${escapeHtml(exports[state.exportMode])}</pre>
+            <div class="footer-note">Exports are generated live from the stored process analysis so they stay aligned with retention and privacy operations.</div>
+          </section>
+        </div>
+      `;
+
+      detail.querySelectorAll('[data-mode]').forEach(button => {
+        button.addEventListener('click', () => {
+          state.exportMode = button.dataset.mode;
+          renderDetail(processContext);
+        });
+      });
+    }
+
+    async function loadProcesses() {
+      state.processes = await fetchJson('/analytics/processes');
+      renderProcessList(state.processes);
+      if (!state.selected && state.processes.length) {
+        state.selected = state.processes[0].process_context;
+      }
+      if (state.selected) {
+        renderProcessList(filteredProcesses());
+        await renderDetail(state.selected);
+      }
+    }
+
+    function filteredProcesses() {
+      const query = document.getElementById('search').value.trim().toLowerCase();
+      if (!query) return state.processes;
+      return state.processes.filter(item =>
+        item.process_context.toLowerCase().includes(query) ||
+        String(item.procedure_name || '').toLowerCase().includes(query)
+      );
+    }
+
+    async function selectProcess(processContext) {
+      state.selected = processContext;
+      renderProcessList(filteredProcesses());
+      await renderDetail(processContext);
+    }
+
+    async function refreshAll() {
+      try {
+        await Promise.all([loadOverview(), loadProcesses()]);
+      } catch (error) {
+        document.getElementById('detail').innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    document.getElementById('search').addEventListener('input', () => {
+      const filtered = filteredProcesses();
+      if (state.selected && !filtered.some(item => item.process_context === state.selected)) {
+        state.selected = filtered[0]?.process_context || null;
+      }
+      renderProcessList(filtered);
+      if (state.selected) {
+        renderDetail(state.selected);
+      } else {
+        document.getElementById('detail').innerHTML = '<div class="empty">No process matches this filter.</div>';
+      }
+    });
+
+    refreshAll();
+  </script>
+</body>
+</html>

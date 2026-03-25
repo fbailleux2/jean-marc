@@ -19,8 +19,10 @@ and AI-readiness. It is not a surveillance tool.
 - Irritant detection for context switching, rework, waiting, lookup churn, approval bottlenecks and manual transcription
 - Input/output artifact extraction
 - Rich connectors for ERP, annotations, email, documents, lookups and approvals
-- Mermaid and Markdown exports of reconstructed process maps
+- Provider-aware Gmail and Outlook message connectors
+- Mermaid, BPMN and Markdown exports of reconstructed process maps
 - Privacy and retention endpoints for workstation export, erase and purge
+- Aggregator analytics dashboard for portfolio-level process monitoring
 - Validator enrichment workflow before approval
 - Machine-readable corpus bundle on approval
 
@@ -101,16 +103,22 @@ uv run python scripts/smoke_test_agent.py --dry-run
 - `GET /analysis/{process_context}`
 - `GET /analysis/{process_context}/recommendations`
 - `GET /analysis/{process_context}/mermaid`
+- `GET /analysis/{process_context}/bpmn`
 - `GET /analysis/{process_context}/report`
+- `GET /analytics/overview`
+- `GET /analytics/processes`
 - `GET /privacy/workstations/{workstation_id}/export`
 - `DELETE /privacy/workstations/{workstation_id}`
 - `POST /retention/purge`
 - `POST /connectors/erp/events`
 - `POST /connectors/annotations`
 - `POST /connectors/email/events`
+- `POST /connectors/gmail/messages`
+- `POST /connectors/outlook/messages`
 - `POST /connectors/documents/events`
 - `POST /connectors/lookups/events`
 - `POST /connectors/approvals/events`
+- `GET /ui/`
 
 ### Validator
 
@@ -169,13 +177,53 @@ The analysis contains:
 - business rules
 - recommendations
 - Mermaid process map export
+- BPMN process map export
 - coverage and divergence scores
 
 ## Example: export a process map and report
 
 ```bash
 curl http://localhost:8100/analysis/invoice-exception/mermaid
+curl http://localhost:8100/analysis/invoice-exception/bpmn
 curl http://localhost:8100/analysis/invoice-exception/report
+```
+
+## Example: provider-aware Gmail / Outlook ingestion
+
+```bash
+curl -X POST http://localhost:8100/connectors/gmail/messages \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "sess-mail-1",
+    "process_context": "customer-quote",
+    "message_id": "gmail-001",
+    "thread_id": "thread-001",
+    "mailbox": "sales@example.com",
+    "subject": "Customer quote request",
+    "labels": ["INBOX"],
+    "reference_id": "Q-101"
+  }'
+
+curl -X POST http://localhost:8100/connectors/outlook/messages \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "sess-mail-1",
+    "process_context": "customer-quote",
+    "internet_message_id": "<outlook-001@example.com>",
+    "conversation_id": "conv-001",
+    "mailbox": "sales@example.com",
+    "subject": "Re: Customer quote request",
+    "folder": "Sent Items",
+    "reference_id": "Q-101"
+  }'
+```
+
+## Example: dashboard and analytics
+
+```bash
+open http://localhost:8100/ui/
+curl http://localhost:8100/analytics/overview | python -m json.tool
+curl http://localhost:8100/analytics/processes | python -m json.tool
 ```
 
 ## Example: privacy export and retention purge
@@ -222,6 +270,12 @@ See [.env.example](./.env.example). The main variables are:
 - `JEAN_KFABRIC_URL`
 - `JEAN_KFABRIC_API_KEY`
 
+Gmail and Outlook provider-aware ingestion do not require dedicated Jean-Marc env vars.
+They are designed to receive normalized webhook or sync payloads on:
+
+- `/connectors/gmail/messages`
+- `/connectors/outlook/messages`
+
 ## Tests
 
 Current validation baseline:
@@ -232,7 +286,7 @@ uv run python -m pytest tests -q
 
 At the time this project was generated, the suite was green with:
 
-- `177 passed`
+- `179 passed`
 - `1 skipped`
 
 ## Repository

@@ -96,6 +96,48 @@ class EmailIngestRequest(BaseModel):
         return cleaned
 
 
+class GmailMessageIngestRequest(BaseModel):
+    workstation_id: str = Field(default="gmail-connector")
+    session_id: str
+    process_context: str
+    timestamp: datetime | None = None
+    mailbox: str = Field(default="")
+    message_id: str
+    thread_id: str = Field(default="")
+    subject: str = Field(default="")
+    labels: list[str] = Field(default_factory=list)
+    snippet: str = Field(default="")
+    reference_id: str = Field(default="")
+
+    @field_validator("message_id")
+    @classmethod
+    def gmail_message_required(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("message_id must not be empty")
+        return value.strip()
+
+
+class OutlookMessageIngestRequest(BaseModel):
+    workstation_id: str = Field(default="outlook-connector")
+    session_id: str
+    process_context: str
+    timestamp: datetime | None = None
+    mailbox: str = Field(default="")
+    internet_message_id: str
+    conversation_id: str = Field(default="")
+    subject: str = Field(default="")
+    folder: str = Field(default="Inbox")
+    categories: list[str] = Field(default_factory=list)
+    reference_id: str = Field(default="")
+
+    @field_validator("internet_message_id")
+    @classmethod
+    def outlook_message_required(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("internet_message_id must not be empty")
+        return value.strip()
+
+
 class DocumentIngestRequest(BaseModel):
     workstation_id: str = Field(default="document-connector")
     session_id: str
@@ -206,6 +248,59 @@ def map_email_to_business_event(req: EmailIngestRequest) -> BusinessEvent:
     )
 
 
+def map_gmail_to_business_event(req: GmailMessageIngestRequest) -> BusinessEvent:
+    """Map a Gmail message signal to a BusinessEvent."""
+
+    normalized_labels = [label.strip() for label in req.labels if label.strip()]
+    direction = "outbound" if any(label.upper() == "SENT" for label in normalized_labels) else "inbound"
+    return BusinessEvent(
+        type=EventType.CUSTOM,
+        app="Gmail",
+        timestamp=_timestamp_or_now(req.timestamp),
+        process_context=req.process_context,
+        session_id=req.session_id,
+        workstation_id=req.workstation_id,
+        payload={
+            "action": "email_received" if direction == "inbound" else "email_sent",
+            "provider": "gmail",
+            "mailbox": req.mailbox,
+            "provider_message_id": req.message_id,
+            "thread_id": req.thread_id,
+            "subject": req.subject,
+            "labels": normalized_labels,
+            "snippet": req.snippet,
+            "reference_id": req.reference_id,
+        },
+    )
+
+
+def map_outlook_to_business_event(req: OutlookMessageIngestRequest) -> BusinessEvent:
+    """Map an Outlook message signal to a BusinessEvent."""
+
+    folder = req.folder.strip() or "Inbox"
+    direction = "outbound" if folder.lower() in {"sent items", "sentitems", "drafts"} else "inbound"
+    normalized_categories = [category.strip() for category in req.categories if category.strip()]
+    return BusinessEvent(
+        type=EventType.CUSTOM,
+        app="Outlook",
+        timestamp=_timestamp_or_now(req.timestamp),
+        process_context=req.process_context,
+        session_id=req.session_id,
+        workstation_id=req.workstation_id,
+        payload={
+            "action": "email_received" if direction == "inbound" else "email_sent",
+            "provider": "outlook",
+            "mailbox": req.mailbox,
+            "provider_message_id": req.internet_message_id,
+            "thread_id": req.conversation_id,
+            "subject": req.subject,
+            "folder": folder,
+            "categories": normalized_categories,
+            "reference_id": req.reference_id,
+        },
+    )
+
+
 def map_document_to_business_event(req: DocumentIngestRequest) -> BusinessEvent:
     """Map a document interaction to a BusinessEvent."""
 
@@ -292,6 +387,24 @@ async def ingest_email_event(req: EmailIngestRequest) -> dict:
     """Validate, map and ingest a structured email event."""
 
     event = map_email_to_business_event(req)
+    result = await _ingest_handler([event])
+    return {"event_id": event.id, "type": event.type, "payload": event.payload, **result}
+
+
+@router.post("/gmail/messages", status_code=201)
+async def ingest_gmail_message(req: GmailMessageIngestRequest) -> dict:
+    """Validate, map and ingest a Gmail message event."""
+
+    event = map_gmail_to_business_event(req)
+    result = await _ingest_handler([event])
+    return {"event_id": event.id, "type": event.type, "payload": event.payload, **result}
+
+
+@router.post("/outlook/messages", status_code=201)
+async def ingest_outlook_message(req: OutlookMessageIngestRequest) -> dict:
+    """Validate, map and ingest an Outlook message event."""
+
+    event = map_outlook_to_business_event(req)
     result = await _ingest_handler([event])
     return {"event_id": event.id, "type": event.type, "payload": event.payload, **result}
 

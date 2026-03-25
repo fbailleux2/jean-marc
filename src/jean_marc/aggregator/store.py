@@ -57,6 +57,10 @@ class AbstractStore(ABC):
         ...
 
     @abstractmethod
+    async def list_analyses(self) -> list[ProcessAnalysis]:
+        ...
+
+    @abstractmethod
     async def replace_analyses(self, analyses: list[ProcessAnalysis]) -> None:
         ...
 
@@ -113,6 +117,9 @@ class InMemoryStore(AbstractStore):
 
     async def get_analysis(self, process_context: str) -> ProcessAnalysis | None:
         return self._analyses.get(process_context)
+
+    async def list_analyses(self) -> list[ProcessAnalysis]:
+        return list(self._analyses.values())
 
     async def replace_analyses(self, analyses: list[ProcessAnalysis]) -> None:
         self._analyses = {analysis.process_context: analysis for analysis in analyses}
@@ -390,6 +397,13 @@ class PostgresStore(AbstractStore):
         if row is None:
             return None
         return ProcessAnalysis.model_validate_json(row["data"])
+
+    async def list_analyses(self) -> list[ProcessAnalysis]:
+        if self._pool is None:
+            return []
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch("SELECT data FROM jean_marc_analyses ORDER BY generated_at DESC")
+        return [ProcessAnalysis.model_validate_json(row["data"]) for row in rows]
 
     async def replace_analyses(self, analyses: list[ProcessAnalysis]) -> None:
         if self._pool is None:

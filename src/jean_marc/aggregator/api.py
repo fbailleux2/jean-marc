@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import AsyncGenerator
 
 import structlog
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
@@ -67,6 +69,37 @@ app.include_router(
 
 class RetentionPurgeRequest(BaseModel):
     before: datetime = Field(description="Delete events and traces older than this timestamp")
+
+
+class AnalyticsOverviewResponse(BaseModel):
+    process_count: int
+    declared_process_count: int
+    active_process_count: int
+    trace_count: int
+    event_count: int
+    avg_coverage_score: float
+    avg_divergence_score: float
+    high_gap_process_count: int
+    recommendation_count: int
+    irritant_count: int
+    top_irritants: list[str] = Field(default_factory=list)
+    top_recommendations: list[str] = Field(default_factory=list)
+
+
+class ProcessPortfolioItem(BaseModel):
+    process_context: str
+    procedure_name: str | None = None
+    summary: str
+    coverage_score: float
+    divergence_score: float
+    recommendation_count: int
+    irritant_count: int
+    decision_count: int
+    trace_count: int
+    event_count: int
+    updated_at: datetime
+    top_irritants: list[str] = Field(default_factory=list)
+    top_recommendations: list[str] = Field(default_factory=list)
 
 
 @app.get("/health")
@@ -130,12 +163,90 @@ async def get_analysis_mermaid(process_context: str) -> PlainTextResponse:
     return PlainTextResponse(diagram, media_type="text/plain")
 
 
+@app.get("/analysis/{process_context}/bpmn", response_class=PlainTextResponse)
+async def get_analysis_bpmn(process_context: str) -> PlainTextResponse:
+    analysis = await _get_analysis_or_404(process_context)
+    procedure = await _store.get_procedure(process_context)
+    diagram = _analysis_exporter.to_bpmn(analysis, procedure)
+    return PlainTextResponse(diagram, media_type="application/xml")
+
+
 @app.get("/analysis/{process_context}/report", response_class=PlainTextResponse)
 async def get_analysis_report(process_context: str) -> PlainTextResponse:
     analysis = await _get_analysis_or_404(process_context)
     procedure = await _store.get_procedure(process_context)
     report = _analysis_exporter.to_markdown(analysis, procedure)
     return PlainTextResponse(report, media_type="text/markdown")
+
+
+@app.get("/analytics/overview", response_model=AnalyticsOverviewResponse)
+async def get_analytics_overview() -> AnalyticsOverviewResponse:
+    analyses, traces_by_context, procedures_by_context = await _load_analytics_state()
+    event_count = sum(sum(len(trace.events) for trace in traces) for traces in traces_by_context.values())
+    top_irritants = _top_titles(
+        [irritant.title for analysis in analyses for irritant in analysis.irritants]
+    )
+    top_recommendations = _top_titles(
+        [recommendation.title for analysis in analyses for recommendation in analysis.recommendations]
+    )
+    return AnalyticsOverviewResponse(
+        process_count=len(analyses),
+        declared_process_count=len(procedures_by_context),
+        active_process_count=sum(1 for traces in traces_by_context.values() if traces),
+        trace_count=sum(len(traces) for traces in traces_by_context.values()),
+        event_count=event_count,
+        avg_coverage_score=round(
+            sum(analysis.coverage_score for analysis in analyses) / len(analyses),
+            4,
+        ) if analyses else 0.0,
+        avg_divergence_score=round(
+            sum(analysis.divergence_score for analysis in analyses) / len(analyses),
+            4,
+        ) if analyses else 0.0,
+        high_gap_process_count=sum(1 for analysis in analyses if analysis.divergence_score >= 0.7),
+        recommendation_count=sum(len(analysis.recommendations) for analysis in analyses),
+        irritant_count=sum(len(analysis.irritants) for analysis in analyses),
+        top_irritants=top_irritants,
+        top_recommendations=top_recommendations,
+    )
+
+
+@app.get("/analytics/processes", response_model=list[ProcessPortfolioItem])
+async def list_analytics_processes(limit: int = 100) -> list[ProcessPortfolioItem]:
+    analyses, traces_by_context, _procedures_by_context = await _load_analytics_state()
+    items = [
+        ProcessPortfolioItem(
+            process_context=analysis.process_context,
+            procedure_name=analysis.procedure_name,
+            summary=analysis.summary,
+            coverage_score=analysis.coverage_score,
+            divergence_score=analysis.divergence_score,
+            recommendation_count=len(analysis.recommendations),
+            irritant_count=len(analysis.irritants),
+            decision_count=len(analysis.decisions),
+            trace_count=len(traces_by_context.get(analysis.process_context, [])),
+            event_count=sum(
+                len(trace.events)
+                for trace in traces_by_context.get(analysis.process_context, [])
+            ),
+            updated_at=analysis.generated_at,
+            top_irritants=[irritant.title for irritant in analysis.irritants[:3]],
+            top_recommendations=[
+                recommendation.title
+                for recommendation in analysis.recommendations[:3]
+            ],
+        )
+        for analysis in analyses
+    ]
+    items.sort(
+        key=lambda item: (
+            -item.divergence_score,
+            -item.recommendation_count,
+            -item.irritant_count,
+            item.process_context,
+        )
+    )
+    return items[:limit]
 
 
 @app.get("/privacy/workstations/{workstation_id}")
@@ -244,6 +355,36 @@ async def _get_analysis_or_404(process_context: str) -> ProcessAnalysis:
     return analysis
 
 
+async def _load_analytics_state() -> tuple[
+    list[ProcessAnalysis],
+    dict[str, list[SessionTrace]],
+    dict[str, ProcedureDefinition],
+]:
+    analyses = await _store.list_analyses()
+    traces = await _store.load_traces()
+    procedures = await _store.list_procedures()
+
+    traces_by_context: dict[str, list[SessionTrace]] = {}
+    for trace in traces:
+        traces_by_context.setdefault(trace.process_context, []).append(trace)
+
+    procedures_by_context = {
+        procedure.process_context: procedure
+        for procedure in procedures
+    }
+    return analyses, traces_by_context, procedures_by_context
+
+
+def _top_titles(values: list[str], limit: int = 5) -> list[str]:
+    if not values:
+        return []
+    counts: dict[str, int] = {}
+    for value in values:
+        counts[value] = counts.get(value, 0) + 1
+    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    return [title for title, _count in ordered[:limit]]
+
+
 async def _recompute_contexts(process_contexts: set[str]) -> tuple[int, int]:
     if not process_contexts:
         return 0, 0
@@ -298,3 +439,13 @@ async def _rebuild_all_analyses(dispatch_contexts: set[str] | None = None) -> tu
 
     await _store.replace_analyses(analyses)
     return len(analyses), observations_generated
+
+
+@app.get("/", include_in_schema=False)
+async def root_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/ui/")
+
+
+_static_dir = Path(__file__).parent / "static"
+_static_dir.mkdir(exist_ok=True)
+app.mount("/ui", StaticFiles(directory=str(_static_dir), html=True), name="ui")

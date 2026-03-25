@@ -244,6 +244,13 @@ After callback completion, inspect registered provider connections:
 curl http://localhost:8100/connectors/providers/connections | python -m json.tool
 ```
 
+Generate the exact values to paste into Google Cloud and Azure for your current environment:
+
+```bash
+uv run python scripts/print_provider_setup.py
+uv run python scripts/print_provider_setup.py --public-base-url https://your-public-host.example.com
+```
+
 Provider webhooks:
 
 - Gmail Pub/Sub push target: `POST /connectors/providers/gmail/webhooks`

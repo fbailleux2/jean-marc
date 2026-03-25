@@ -195,6 +195,9 @@ def _derive_url(request: Request, suffix: str, env_name: str | None = None) -> s
     env_value = os.environ.get(env_name or "")
     if env_value:
         return env_value.rstrip("/")
+    public_base = os.environ.get("JEAN_PUBLIC_BASE_URL", "").rstrip("/")
+    if public_base:
+        return f"{public_base}{suffix}"
     base = str(request.base_url).rstrip("/")
     return f"{base}{suffix}"
 

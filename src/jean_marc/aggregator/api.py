@@ -24,6 +24,8 @@ from jean_marc.aggregator.store import AbstractStore, InMemoryStore, make_store
 from jean_marc.auth import require_auth
 from jean_marc.connectors.erp_webhook import router as connector_router
 from jean_marc.connectors.erp_webhook import set_ingest_handler
+from jean_marc.connectors.provider_mail import router as provider_router
+from jean_marc.connectors.provider_mail import set_ingest_handler as set_provider_ingest_handler
 from jean_marc.models import (
     BusinessEvent,
     PatternHypothesis,
@@ -52,6 +54,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if hasattr(_store, "connect"):
         await _store.connect()
     set_ingest_handler(_ingest_from_connector)
+    set_provider_ingest_handler(_ingest_from_connector)
     log.info("jean-marc-aggregator started", store=type(_store).__name__)
     yield
     await _store.close()
@@ -65,6 +68,7 @@ app.include_router(
     prefix="/connectors",
     dependencies=[Depends(require_auth)],
 )
+app.include_router(provider_router, prefix="/connectors")
 
 
 class RetentionPurgeRequest(BaseModel):

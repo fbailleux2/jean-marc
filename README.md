@@ -118,6 +118,17 @@ uv run python scripts/smoke_test_agent.py --dry-run
 - `POST /connectors/documents/events`
 - `POST /connectors/lookups/events`
 - `POST /connectors/approvals/events`
+- `GET /connectors/providers/gmail/oauth/start`
+- `GET /connectors/providers/gmail/oauth/callback`
+- `POST /connectors/providers/gmail/webhooks`
+- `POST /connectors/providers/gmail/watch/renew`
+- `GET /connectors/providers/outlook/oauth/start`
+- `GET /connectors/providers/outlook/callback`
+- `POST /connectors/providers/outlook/notifications`
+- `POST /connectors/providers/outlook/lifecycle`
+- `POST /connectors/providers/outlook/subscriptions/renew`
+- `GET /connectors/providers/connections`
+- `DELETE /connectors/providers/connections/{connection_id}`
 - `GET /ui/`
 
 ### Validator
@@ -218,6 +229,27 @@ curl -X POST http://localhost:8100/connectors/outlook/messages \
   }'
 ```
 
+## Example: real Gmail / Outlook OAuth activation
+
+Start the browser-based OAuth flow:
+
+```bash
+open "http://localhost:8100/connectors/providers/gmail/oauth/start?process_context=customer-quote&workstation_id=ws-gmail"
+open "http://localhost:8100/connectors/providers/outlook/oauth/start?process_context=customer-quote&workstation_id=ws-outlook"
+```
+
+After callback completion, inspect registered provider connections:
+
+```bash
+curl http://localhost:8100/connectors/providers/connections | python -m json.tool
+```
+
+Provider webhooks:
+
+- Gmail Pub/Sub push target: `POST /connectors/providers/gmail/webhooks`
+- Outlook Graph notifications: `POST /connectors/providers/outlook/notifications`
+- Outlook lifecycle notifications: `POST /connectors/providers/outlook/lifecycle`
+
 ## Example: dashboard and analytics
 
 ```bash
@@ -269,12 +301,31 @@ See [.env.example](./.env.example). The main variables are:
 - `JEAN_FLOWFABRIC_WEBHOOK`
 - `JEAN_KFABRIC_URL`
 - `JEAN_KFABRIC_API_KEY`
+- `JEAN_PROVIDER_STORE_PATH`
+- `JEAN_CONNECTOR_STATE_SECRET`
+- `JEAN_PUBLIC_BASE_URL`
+- `JEAN_GMAIL_CLIENT_ID`
+- `JEAN_GMAIL_CLIENT_SECRET`
+- `JEAN_GMAIL_REDIRECT_URI`
+- `JEAN_GMAIL_PUBSUB_TOPIC`
+- `JEAN_GMAIL_SCOPES`
+- `JEAN_GMAIL_WATCH_LABEL_IDS`
+- `JEAN_GMAIL_WATCH_LABEL_FILTER_BEHAVIOR`
+- `JEAN_OUTLOOK_CLIENT_ID`
+- `JEAN_OUTLOOK_CLIENT_SECRET`
+- `JEAN_OUTLOOK_TENANT_ID`
+- `JEAN_OUTLOOK_REDIRECT_URI`
+- `JEAN_OUTLOOK_NOTIFICATION_URL`
+- `JEAN_OUTLOOK_LIFECYCLE_URL`
+- `JEAN_OUTLOOK_SCOPES`
 
-Gmail and Outlook provider-aware ingestion do not require dedicated Jean-Marc env vars.
-They are designed to receive normalized webhook or sync payloads on:
+The normalized Gmail and Outlook connector routes can ingest already-prepared payloads on:
 
 - `/connectors/gmail/messages`
 - `/connectors/outlook/messages`
+
+The real OAuth integrations do require the provider OAuth env vars above, and they store refresh tokens and subscription state in the provider store path.
+Use a protected filesystem path or secret store in production.
 
 ## Tests
 
@@ -286,7 +337,7 @@ uv run python -m pytest tests -q
 
 At the time this project was generated, the suite was green with:
 
-- `179 passed`
+- `181 passed`
 - `1 skipped`
 
 ## Repository
